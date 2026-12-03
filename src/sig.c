@@ -242,6 +242,14 @@ int saml_verify_doc(xmlSecKeysMngr* mngr, xmlDoc* doc, saml_doc_opts_t* opts) {
     return -1;
   }
 
+  // Take the key from the keys manager or a certificate it trusts, never
+  // from a bare KeyValue the message carries.
+  if (xmlSecPtrListAdd(&(ctx->keyInfoReadCtx.enabledKeyData), (void*)xmlSecKeyDataX509Id) < 0) {
+    xmlSecDSigCtxDestroy(ctx);
+    saml_log("restrict key info data failed");
+    return -1;
+  }
+
   //ctx->enabledReferenceUris = xmlSecTransformUriTypeNone & xmlSecTransformUriTypeEmpty & xmlSecTransformUriTypeSameDocument;
   ctx->enabledReferenceUris = 0x0003;
   if (xmlSecDSigCtxVerify(ctx, sig) < 0) {

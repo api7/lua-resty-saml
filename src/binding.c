@@ -303,6 +303,7 @@ saml_binding_status_t saml_binding_post_parse(char* content, xmlDoc** doc) {
   }
 
   *doc = xmlReadMemory((char*)decoded, decoded_len, "tmp.xml", NULL, 0);
+  free(decoded);
   if (*doc == NULL) {
     return SAML_INVALID_XML;
   }

@@ -220,6 +220,30 @@ int saml_sign_doc(xmlSecKey* key, xmlSecTransformId transform_id, xmlDoc* doc, s
 }
 
 
+// Verify sig with this key alone. 0 valid, 1 invalid, -1 error.
+static int verify_sig_with_key(xmlSecKey* key, xmlNode* sig) {
+  xmlSecDSigCtx* ctx = xmlSecDSigCtxCreate(NULL);
+  if (ctx == NULL) {
+    saml_log("create signature context failed");
+    return -1;
+  }
+
+  //ctx->enabledReferenceUris = xmlSecTransformUriTypeNone & xmlSecTransformUriTypeEmpty & xmlSecTransformUriTypeSameDocument;
+  ctx->enabledReferenceUris = 0x0003;
+
+  // A preset key makes xmlsec skip the message's KeyInfo.
+  ctx->signKey = key;
+  int res = xmlSecDSigCtxVerify(ctx, sig);
+  ctx->signKey = NULL; // owned by the keys manager
+
+  int status = res < 0 ? -1 : (ctx->status == xmlSecDSigStatusSucceeded ? 0 : 1);
+  xmlSecDSigCtxDestroy(ctx);
+  return status;
+}
+
+
+// Verify with the keys the manager holds, never a key or certificate
+// the message carries.
 int saml_verify_doc(xmlSecKeysMngr* mngr, xmlDoc* doc, saml_doc_opts_t* opts) {
   xmlNode* root = xmlDocGetRootElement(doc);
   if (root == NULL) {
@@ -235,23 +259,38 @@ int saml_verify_doc(xmlSecKeysMngr* mngr, xmlDoc* doc, saml_doc_opts_t* opts) {
     return 1;
   }
 
-  xmlSecDSigCtx* ctx = xmlSecDSigCtxCreate(mngr);
-  if (ctx == NULL) {
-    xmlSecDSigCtxDestroy(ctx);
-    saml_log("create signature context failed");
+  xmlSecKeyStore* store = xmlSecKeysMngrGetKeysStore(mngr);
+  if (store == NULL || !xmlSecKeyStoreCheckId(store, xmlSecSimpleKeysStoreId)) {
+    saml_log("keys manager has no key store");
     return -1;
   }
 
-  //ctx->enabledReferenceUris = xmlSecTransformUriTypeNone & xmlSecTransformUriTypeEmpty & xmlSecTransformUriTypeSameDocument;
-  ctx->enabledReferenceUris = 0x0003;
-  if (xmlSecDSigCtxVerify(ctx, sig) < 0) {
-    xmlSecDSigCtxDestroy(ctx);
+  xmlSecPtrList* keys = xmlSecSimpleKeysStoreGetKeys(store);
+  xmlSecSize size = keys == NULL ? 0 : xmlSecPtrListGetSize(keys);
+  if (size == 0) {
+    saml_log("keys manager has no key");
+    return -1;
+  }
+
+  int status = -1;
+  for (xmlSecSize i = 0; i < size; i++) {
+    xmlSecKey* key = (xmlSecKey*)xmlSecPtrListGetItem(keys, i);
+    if (key == NULL) {
+      continue;
+    }
+
+    int res = verify_sig_with_key(key, sig);
+    if (res == 0) {
+      return 0;
+    }
+    if (res == 1) {
+      status = 1;
+    }
+  }
+
+  if (status < 0) {
     saml_log("signature verify failed");
-    return -1;
   }
-
-  int status = ctx->status == xmlSecDSigStatusSucceeded ? 0 : 1;
-  xmlSecDSigCtxDestroy(ctx);
   return status;
 }
 

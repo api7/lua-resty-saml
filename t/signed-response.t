@@ -87,6 +87,40 @@ kna+UpbWKQOQ8uAAtFIH+bX2uh8NbCBfATfwEMYzAffGKkmRkkoQHNv0Uf5uIduu
 GnHKA3uj9HpsS6fAxHNPPvWxRjO67Xj8Yw==
 -----END CERTIFICATE-----]]
 
+        -- A key the IdP never held, and the RSA moduli of both keys.
+        OTHER_KEY_PEM = [[-----BEGIN PRIVATE KEY-----
+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQClUqg6P064/kFp
+zwXzxLWwwKHAuTjZ/k4icXX0bxJcXPOQGWr4DqIEYIW2PTnKHf39hOv8KyUXa8gg
+3haGQw9IcV10ptYMXEKWz/PM5H1O7grBjPuBfnZW1jV4KWV0lIhx+6XgvMkWy9yg
+mEUJSMT9YLcuHOUdH471Zzf4y8S/WsVFtK0b97i3txdc3i3iDHYuRJu/h+qcW3B2
+XiLBoTsqTkX0sUEHlDD8AgdZcTRvFFWNitAOohB3UhLpWVc1MxMqLMURGh8VMfIa
+aykkGpuP1Hbdy8li8m9nZuXBSt8Nw9q+u52f6vOmLGrIwKjrYvk4bTlPyYvXmD+6
+5TYbsfZrAgMBAAECggEARs0udLuWGE3zb8AUmYBeG5Nz8pigi2OIzOFwlb1XzKyW
+Ntlb4V5K7rrzqMdxz2im1QMvGXDU0sH7FHBojxl7GxhJ4OJuex6r+fCXReF49Oun
+OZsKPzwMrEXS4mJAK/xMrxwJv0S6jgPCuhhcQIykqKrZ6GrBiIZycBDDfM6vtQ8X
+hRnvuY+EEsURvqcQ5WoRr8ciDJrVLj0fcIa+R1m8Ndf5hXnYG0SKjs4idNOt4spR
+YRFjku3T7Xypd51IxcDuokFAphQ5cFhHFjwEwWKwgW+TsdUIZpWCj8vTJp91SAf1
+INpyi8rqbvmlq4+qbSgRLDBZuKBzcWGCk0H1OIe4IQKBgQDON1VMfzhCaxPTYSZN
+Bz3qJtzWYAinvNqeMO6lM+45PMg33au62M07FjhwspDyRJtMbve8xBdhy3+k4xJO
+e3B5MuwaZLbPxTX5y136cF/6nkZXhB57kODlYg6irZiQicHr0T+vw2L160N/fkIn
+yQWdfweVzYAjFRIWki/0tmgHcQKBgQDNPAToT3s/zsZ8fZgo1WFQBebrdKsI9oWc
+45ewSKl65REXvGHu4cyET2vCDyfQyYYDZ/k78yiYlhce5aUKgP5ZitKj/BIHDz7q
+FZ2KhRIlXuW4O7naNwoFp1cDTsbpd+kvvlK3eHXNPmOG+dogFDalSHJPAwv6ep+X
+Mn/ImfRFmwKBgQDFoEPP7vAkvueeITGKipEskJf9nsVMs3G0PuLGUhFQq06aM4d7
+poBwyufGIWtFsrg+NO6Y6jgaUeL/S1pk+mmczU92L+T/E1maDer/sqhYz0xMXOK1
+uu+9BQ9PmhxnEI5XCA8Hy7FQSmpCieauqDkIahAD4ZCWjn/qP6lT1We3EQKBgFEm
+Dyav7qKvJqoomtZicITMoJ6u1cXIe9Ip51trj5+pHRYOhYaHv279XDUx+uNCG3wT
+S2fZ4E5c4i10TcqWcHuFOX5fd91UuOKjw1P3A9LE7/3ll7nhk1Pi87O6HUpJAGnB
+TkF/Hs0VgxLmjcmrVGQL/i6hnMXgYGPPMtlljkFLAoGAYRJzGFMMuElI5ZM2s+gw
+Hy9072gKzlOEu7jb1L7hEIO2mQffEg+WGmpu7fppjvS9z+rssYZC4Gjkc3jriBdJ
+IyLi0YjZadeMScQYDMmtVYg7VJJqjkqoVErGr61fWXh5BWXLX+mX4y9Fc6ukk1dP
+HKRpWAf2zbYBp2PwF2Wc3MI=
+-----END PRIVATE KEY-----]]
+
+        OTHER_MODULUS = "pVKoOj9OuP5Bac8F88S1sMChwLk42f5OInF19G8SXFzzkBlq+A6iBGCFtj05yh39/YTr/CslF2vIIN4WhkMPSHFddKbWDFxCls/zzOR9Tu4KwYz7gX52VtY1eClldJSIcful4LzJFsvcoJhFCUjE/WC3LhzlHR+O9Wc3+MvEv1rFRbStG/e4t7cXXN4t4gx2LkSbv4fqnFtwdl4iwaE7Kk5F9LFBB5Qw/AIHWXE0bxRVjYrQDqIQd1IS6VlXNTMTKizFERofFTHyGmspJBqbj9R23cvJYvJvZ2blwUrfDcPavrudn+rzpixqyMCo62L5OG05T8mL15g/uuU2G7H2aw=="
+
+        IDP_MODULUS = "2GDiRWsxK7vnhdWxhcx/MbgtnJXFo56SL13+Sa7HoO4HzIdJzDPNznXS1gdhK/kVplY9+tamkEd+aSRxpt4RcNtG9kvswT8QOiwqxye7w/5DihIgysVNy7OUCvfn0xxVyG6Q7RgLiEppnHljWk2TyDHcT5aSmCMjSSFHNkcUkRI7BpbK1lhLbK6DI8aWhzTbqWnUVJpB172bAhALIt6Xp432cRur/UdtrQcCcYI/3Hl2cLU0Ce7bjbbYb/pFj+v0PaMB1t7hi/AYp+OhkagHx0hguuDaPjcBExeYrnqYZCIILW765Ws03T8LvA3ZfJeCNUH2JjcSj8Z8ye6Q8LwXkQ=="
+
         function saml_ctx()
             local key = assert(saml.key_read_memory(KEY_PEM, saml.KeyDataFormatPem))
             saml.key_add_cert_memory(key, CERT_PEM, saml.KeyDataFormatCertPem)
@@ -130,6 +164,17 @@ GnHKA3uj9HpsS6fAxHNPPvWxRjO67Xj8Yw==
             return saml.binding_post_parse(saml.base64_encode(xml), function(_) return mngr end)
         end
 
+        -- Replace a signature's KeyInfo with a bare RSA KeyValue. KeyInfo
+        -- sits outside what the signature covers, so the signature holds.
+        function key_value(xml, modulus)
+            local out, n = xml:gsub("<KeyInfo>.-</KeyInfo>", function()
+                return "<KeyInfo><KeyValue><RSAKeyValue><Modulus>" .. modulus ..
+                    "</Modulus><Exponent>AQAB</Exponent></RSAKeyValue></KeyValue></KeyInfo>"
+            end)
+            assert(n == 1, "expected one KeyInfo, got " .. n)
+            return out
+        end
+
         -- Signature shapes sign_xml cannot build are pre-signed with the key
         -- above and kept under t/fixtures.
         function fixture(name)
@@ -137,6 +182,14 @@ GnHKA3uj9HpsS6fAxHNPPvWxRjO67Xj8Yw==
             local xml = f:read("*a")
             f:close()
             return xml
+        end
+
+        -- A key with a certificate a CA issued, like any public TLS
+        -- certificate. sign() embeds the certificate in KeyInfo.
+        function leaf_key()
+            local key = assert(saml.key_read_memory(fixture("public-root-leaf.key"), saml.KeyDataFormatPem))
+            saml.key_add_cert_memory(key, fixture("public-root-leaf.pem"), saml.KeyDataFormatCertPem)
+            return key
         end
 
         -- The identity read back is only ever the genuinely signed subject or
@@ -642,3 +695,83 @@ err: signature does not cover the message
     }
 --- response_body
 name_id: victim@example.com, session_index: s-1
+
+
+
+=== TEST 24: a signature made with a key the message carries in KeyValue is refused
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, mngr, transform = saml_ctx()
+            local other = assert(saml.key_read_memory(OTHER_KEY_PEM, saml.KeyDataFormatPem))
+            local signed = sign(other, transform, assertion("a1", "admin@target.com"))
+            local forged = key_value(signed, OTHER_MODULUS)
+            ngx.say(identity(mngr, response(SUCCESS, "resp-1", forged)))
+        }
+    }
+--- response_body
+err: signature does not match
+
+
+
+=== TEST 25: the configured key still verifies a signature whose KeyInfo is a KeyValue
+--- config
+    location /t {
+        content_by_lua_block {
+            local key, mngr, transform = saml_ctx()
+            local signed = sign(key, transform, assertion("a1", "signed@example.com"))
+            ngx.say(identity(mngr, response(SUCCESS, "resp-1", key_value(signed, IDP_MODULUS))))
+        }
+    }
+--- response_body
+name_id: signed@example.com
+
+
+
+=== TEST 26: a certificate in KeyInfo that chains to a root in the default trust store is refused
+--- main_config
+    env SAML_DATA_DIR=./;
+    env SSL_CERT_FILE=t/fixtures/public-root-ca.pem;
+--- config
+    location /t {
+        content_by_lua_block {
+            assert(io.open(os.getenv("SSL_CERT_FILE"), "r"), "default trust store not set")
+            local _, mngr, transform = saml_ctx()
+            local signed = sign(leaf_key(), transform, assertion("a1", "admin@target.com"))
+            ngx.say(identity(mngr, response(SUCCESS, "resp-1", signed)))
+        }
+    }
+--- response_body
+err: signature does not match
+
+
+
+=== TEST 27: a certificate in KeyInfo that chains to a CA the keys manager trusts is refused
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, mngr, transform = saml_ctx()
+            saml.key_add_ca_memory(mngr, fixture("public-root-ca.pem"))
+            local signed = sign(leaf_key(), transform, assertion("a1", "admin@target.com"))
+            ngx.say(identity(mngr, response(SUCCESS, "resp-1", signed)))
+        }
+    }
+--- response_body
+err: signature does not match
+
+
+
+=== TEST 28: any key the keys manager holds verifies, not only the first
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, _, transform = saml_ctx()
+            local idp = assert(saml.key_read_memory(CERT_PEM, saml.KeyDataFormatCertPem))
+            local second = assert(saml.key_read_memory(fixture("public-root-leaf.pem"), saml.KeyDataFormatCertPem))
+            local mngr = assert(saml.create_keys_manager({ idp, second }))
+            local signed = sign(leaf_key(), transform, assertion("a1", "signed@example.com"))
+            ngx.say(identity(mngr, response(SUCCESS, "resp-1", signed)))
+        }
+    }
+--- response_body
+name_id: signed@example.com

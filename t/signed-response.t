@@ -184,6 +184,14 @@ HKRpWAf2zbYBp2PwF2Wc3MI=
             return xml
         end
 
+        -- A key with a certificate a CA issued, like any public TLS
+        -- certificate. sign() embeds the certificate in KeyInfo.
+        function leaf_key()
+            local key = assert(saml.key_read_memory(fixture("public-root-leaf.key"), saml.KeyDataFormatPem))
+            saml.key_add_cert_memory(key, fixture("public-root-leaf.pem"), saml.KeyDataFormatCertPem)
+            return key
+        end
+
         -- The identity read back is only ever the genuinely signed subject or
         -- nil; a forged admin identity must never surface.
         function identity(mngr, xml)
@@ -713,6 +721,56 @@ err: signature does not match
             local key, mngr, transform = saml_ctx()
             local signed = sign(key, transform, assertion("a1", "signed@example.com"))
             ngx.say(identity(mngr, response(SUCCESS, "resp-1", key_value(signed, IDP_MODULUS))))
+        }
+    }
+--- response_body
+name_id: signed@example.com
+
+
+
+=== TEST 26: a certificate in KeyInfo that chains to a root in the default trust store is refused
+--- main_config
+    env SAML_DATA_DIR=./;
+    env SSL_CERT_FILE=t/fixtures/public-root-ca.pem;
+--- config
+    location /t {
+        content_by_lua_block {
+            assert(io.open(os.getenv("SSL_CERT_FILE"), "r"), "default trust store not set")
+            local _, mngr, transform = saml_ctx()
+            local signed = sign(leaf_key(), transform, assertion("a1", "admin@target.com"))
+            ngx.say(identity(mngr, response(SUCCESS, "resp-1", signed)))
+        }
+    }
+--- response_body
+err: signature does not match
+
+
+
+=== TEST 27: a certificate in KeyInfo that chains to a CA the keys manager trusts is refused
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, mngr, transform = saml_ctx()
+            saml.key_add_ca_memory(mngr, fixture("public-root-ca.pem"))
+            local signed = sign(leaf_key(), transform, assertion("a1", "admin@target.com"))
+            ngx.say(identity(mngr, response(SUCCESS, "resp-1", signed)))
+        }
+    }
+--- response_body
+err: signature does not match
+
+
+
+=== TEST 28: any key the keys manager holds verifies, not only the first
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, _, transform = saml_ctx()
+            local idp = assert(saml.key_read_memory(CERT_PEM, saml.KeyDataFormatCertPem))
+            local second = assert(saml.key_read_memory(fixture("public-root-leaf.pem"), saml.KeyDataFormatCertPem))
+            local mngr = assert(saml.create_keys_manager({ idp, second }))
+            local signed = sign(leaf_key(), transform, assertion("a1", "signed@example.com"))
+            ngx.say(identity(mngr, response(SUCCESS, "resp-1", signed)))
         }
     }
 --- response_body

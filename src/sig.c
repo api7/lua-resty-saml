@@ -49,6 +49,11 @@ xmlSecTransformCtx* saml_sign_binary(xmlSecKey* key, xmlSecTransformId transform
 
 
 int saml_verify_binary(xmlSecKey* cert, xmlSecTransformId transform_id, unsigned char* data, size_t data_len, unsigned char* sig, size_t sig_len) {
+  if ((transform_id->usage & xmlSecTransformUsageSignatureMethod) == 0) {
+    saml_log("transform is not a signature method");
+    return -1;
+  }
+
   xmlSecTransformCtx* ctx = xmlSecTransformCtxCreate();
   if (ctx == NULL) {
     saml_log("transform ctx create failed");

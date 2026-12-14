@@ -174,6 +174,93 @@ GnHKA3uj9HpsS6fAxHNPPvWxRjO67Xj8Yw==
             if not res then return "callback request: " .. err end
             return res.status .. " " .. tostring(res.headers["Location"])
         end
+
+        RSA_SHA256 = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"
+        SHA256 = "http://www.w3.org/2001/04/xmlenc#sha256"
+        DIGESTS = {
+            ["http://www.w3.org/2000/09/xmldsig#sha1"] = "resty.sha1",
+            ["http://www.w3.org/2001/04/xmldsig-more#sha224"] = "resty.sha224",
+            [SHA256] = "resty.sha256",
+            ["http://www.w3.org/2001/04/xmldsig-more#sha384"] = "resty.sha384",
+            ["http://www.w3.org/2001/04/xmlenc#sha512"] = "resty.sha512",
+            ["http://www.w3.org/2001/04/xmldsig-more#md5"] = "resty.md5",
+        }
+
+        -- a redirect-binding query for xml; a digest SigAlg gets the digest of
+        -- the signed part as its Signature, which needs no key
+        function redirect_query(saml_type, xml, relay_state, sig_alg)
+            local key = assert(saml.key_read_memory(KEY_PEM, saml.KeyDataFormatPem))
+            local query = assert(saml.binding_redirect_create(key, saml_type, xml,
+                RSA_SHA256, relay_state))
+            if sig_alg == RSA_SHA256 then
+                return query
+            end
+            local signed = query:match("^(.-)&SigAlg=") .. "&SigAlg=" .. saml.uri_encode(sig_alg)
+            local digest = require(DIGESTS[sig_alg]):new()
+            digest:update(signed)
+            return signed .. "&Signature=" .. saml.uri_encode(saml.base64_encode(digest:final()))
+        end
+
+        local function first_cookie(res)
+            local cookie = res.headers["Set-Cookie"]
+            if type(cookie) == "table" then cookie = cookie[1] end
+            return cookie and cookie:match("^[^;]+")
+        end
+
+        -- like login_with, but hands the response back by GET
+        function redirect_login_with(name, xml, sig_alg)
+            local httpc = require("resty.http").new()
+            local base = "http://127.0.0.1:1984"
+            local headers = { ["X-Test-SP"] = name }
+
+            local res, err = httpc:request_uri(base .. "/", { headers = headers })
+            if not res then return "login request: " .. err end
+            local cookie = first_cookie(res)
+            local state = ngx.unescape_uri(res.headers["Location"]:match("RelayState=([^&]+)"))
+
+            headers["Cookie"] = cookie
+            res, err = httpc:request_uri(base .. "/acs?" ..
+                redirect_query("SAMLResponse", xml, state, sig_alg), { headers = headers })
+            if not res then return "callback request: " .. err end
+            return res.status .. " " .. tostring(res.headers["Location"])
+        end
+
+        -- log in for real, then send a LogoutRequest by GET with that session
+        function logout_with(sig_alg, drop_signature)
+            local httpc = require("resty.http").new()
+            local base = "http://127.0.0.1:1984"
+
+            local res, err = httpc:request_uri(base .. "/")
+            if not res then return "login request: " .. err end
+            local cookie = first_cookie(res)
+            local state = res.headers["Location"]:match("RelayState=([^&]+)")
+
+            res, err = httpc:request_uri(base .. "/acs", {
+                method = "POST",
+                body = "SAMLResponse=" .. ngx.escape_uri(saml.base64_encode(
+                    saml_response(IDP, IDP, "signed\@example.com"))) .. "&RelayState=" .. state,
+                headers = {
+                    ["Cookie"] = cookie,
+                    ["Content-Type"] = "application/x-www-form-urlencoded",
+                },
+            })
+            if not res then return "callback request: " .. err end
+            cookie = first_cookie(res)
+
+            local query = redirect_query("SAMLRequest", string.format(
+                '<samlp:LogoutRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ' ..
+                'xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="lr-1" Version="2.0" ' ..
+                'IssueInstant="2026-07-21T00:00:00Z"><saml:Issuer>%s</saml:Issuer>' ..
+                '<saml:NameID>signed\@example.com</saml:NameID></samlp:LogoutRequest>', IDP),
+                "", sig_alg)
+            if drop_signature then
+                query = query:gsub("&Signature=.*\$", "")
+            end
+
+            res, err = httpc:request_uri(base .. "/sls?" .. query, { headers = { ["Cookie"] = cookie } })
+            if not res then return "logout request: " .. err end
+            return res.status .. " " .. (tostring(res.headers["Location"]):gsub("%?.*\$", ""))
+        end
     }
 
     server {
@@ -351,3 +438,98 @@ a bare string: idp_issuers must be a list of strings
 a list with a gap: idp_issuers must be a list of strings
 a map: idp_issuers must be a list of strings
 ngx.null: idp_issuers must be a list of strings
+
+
+
+=== TEST 10: a response sent by GET and signed by the IdP key is accepted
+--- config
+    location /t {
+        content_by_lua_block {
+            ngx.say(redirect_login_with("none", response(IDP,
+                assertion(IDP, "a1", "signed@example.com")), RSA_SHA256))
+        }
+    }
+--- response_body
+302 /
+
+
+
+=== TEST 11: a SigAlg naming a digest method is refused on login
+--- config
+    location /t {
+        content_by_lua_block {
+            ngx.say(redirect_login_with("exact", response(IDP,
+                assertion(IDP, "a1", "forged@example.com")), SHA256))
+        }
+    }
+--- response_body
+400 nil
+--- error_log
+parse post from IdP: invalid signature algorithm
+
+
+
+=== TEST 12: every digest method is refused as a SigAlg
+--- config
+    location /t {
+        content_by_lua_block {
+            local hrefs = {}
+            for href in pairs(DIGESTS) do
+                hrefs[#hrefs + 1] = href
+            end
+            table.sort(hrefs)
+            for _, href in ipairs(hrefs) do
+                ngx.say(redirect_login_with("none", response(IDP,
+                    assertion(IDP, "a1", "forged@example.com")), href))
+            end
+        }
+    }
+--- response_body
+400 nil
+400 nil
+400 nil
+400 nil
+400 nil
+400 nil
+--- error_log
+parse post from IdP: invalid signature algorithm
+
+
+
+=== TEST 13: a LogoutRequest signed by the IdP key is accepted
+--- config
+    location /t {
+        content_by_lua_block {
+            ngx.say(logout_with(RSA_SHA256))
+        }
+    }
+--- response_body
+302 http://127.0.0.1:1984/idp
+
+
+
+=== TEST 14: a LogoutRequest with a digest SigAlg is refused
+--- config
+    location /t {
+        content_by_lua_block {
+            ngx.say(logout_with(SHA256))
+        }
+    }
+--- response_body
+400 nil
+--- error_log
+invalid signature algorithm
+
+
+
+=== TEST 15: a LogoutRequest with no Signature is refused
+--- config
+    location /t {
+        content_by_lua_block {
+            ngx.say(logout_with(RSA_SHA256, true))
+        }
+    }
+--- response_body
+400 nil
+--- error_log
+no Signature

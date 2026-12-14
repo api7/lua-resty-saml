@@ -62,6 +62,11 @@ static int doc_has_dtd(xmlDoc* doc) {
   return doc->intSubset != NULL || doc->extSubset != NULL;
 }
 
+// Only signature methods. A digest takes no key, so anyone can compute it.
+static xmlSecTransformId find_sig_alg(char* sig_alg) {
+  return xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (xmlChar*)sig_alg, xmlSecTransformUsageSignatureMethod);
+}
+
 static void redirect_concat_args(char* saml_type, char* content, char* sig_alg, char* relay_state, str_t* query) {
   char* content_uri = saml_uri_encode(content);
   char* sig_alg_uri = saml_uri_encode(sig_alg);
@@ -84,7 +89,7 @@ static void redirect_concat_args(char* saml_type, char* content, char* sig_alg, 
 }
 
 saml_binding_status_t saml_binding_redirect_create(xmlSecKey* key, char* saml_type, char* content, char* sig_alg, char* relay_state, str_t* query) {
-  xmlSecTransformId transform_id = xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (xmlChar*)sig_alg, xmlSecTransformUriTypeAny);
+  xmlSecTransformId transform_id = find_sig_alg(sig_alg);
   if (transform_id == NULL) {
     return SAML_INVALID_SIG_ALG;
   }
@@ -139,7 +144,7 @@ saml_binding_status_t saml_binding_redirect_parse(char* content, char* sig_alg, 
     return SAML_NO_SIG_ALG;
   }
 
-  xmlSecTransformId transform_id = xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (xmlChar*)sig_alg, xmlSecTransformUriTypeAny);
+  xmlSecTransformId transform_id = find_sig_alg(sig_alg);
   if (transform_id == NULL) {
     return SAML_INVALID_SIG_ALG;
   }
@@ -209,7 +214,7 @@ saml_binding_status_t saml_binding_redirect_verify(xmlSecKey* cert, char* saml_t
     return SAML_NO_SIGNATURE;
   }
 
-  xmlSecTransformId transform_id = xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (xmlChar*)sig_alg, xmlSecTransformUriTypeAny);
+  xmlSecTransformId transform_id = find_sig_alg(sig_alg);
   if (transform_id == NULL) {
     return SAML_INVALID_SIG_ALG;
   }
@@ -235,7 +240,7 @@ saml_binding_status_t saml_binding_redirect_verify(xmlSecKey* cert, char* saml_t
 }
 
 saml_binding_status_t saml_binding_post_create(xmlSecKey* key, char* saml_type, char* content, char* sig_alg, char* relay_state, char* destination, str_t* html) {
-  xmlSecTransformId transform_id = xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (xmlChar*)sig_alg, xmlSecTransformUriTypeAny);
+  xmlSecTransformId transform_id = find_sig_alg(sig_alg);
   if (transform_id == NULL) {
     return SAML_INVALID_SIG_ALG;
   }

@@ -220,6 +220,67 @@ int saml_sign_doc(xmlSecKey* key, xmlSecTransformId transform_id, xmlDoc* doc, s
 }
 
 
+// The algorithms SAML signatures use (SAML Core 5.4). xmlsec runs Reference
+// transforms before it checks SignatureValue, so any other one (XPath, XSLT)
+// would run for a message nobody signed.
+static const char* C14N_HREFS[] = {
+  "http://www.w3.org/2001/10/xml-exc-c14n#",
+  "http://www.w3.org/2001/10/xml-exc-c14n#WithComments",
+  "http://www.w3.org/TR/2001/REC-xml-c14n-20010315",
+  "http://www.w3.org/TR/2001/REC-xml-c14n-20010315#WithComments",
+  "http://www.w3.org/2006/12/xml-c14n11",
+  "http://www.w3.org/2006/12/xml-c14n11#WithComments",
+  NULL,
+};
+
+static const char* TRANSFORM_HREFS[] = {
+  "http://www.w3.org/2000/09/xmldsig#enveloped-signature",
+  NULL,
+};
+
+static const char* DIGEST_HREFS[] = {
+  "http://www.w3.org/2000/09/xmldsig#sha1",
+  "http://www.w3.org/2001/04/xmldsig-more#sha224",
+  "http://www.w3.org/2001/04/xmlenc#sha256",
+  "http://www.w3.org/2001/04/xmldsig-more#sha384",
+  "http://www.w3.org/2001/04/xmlenc#sha512",
+  NULL,
+};
+
+static const char* SIGNATURE_HREFS[] = {
+  "http://www.w3.org/2000/09/xmldsig#rsa-sha1",
+  "http://www.w3.org/2001/04/xmldsig-more#rsa-sha224",
+  "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+  "http://www.w3.org/2001/04/xmldsig-more#rsa-sha384",
+  "http://www.w3.org/2001/04/xmldsig-more#rsa-sha512",
+  "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha1",
+  "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha224",
+  "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256",
+  "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384",
+  "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha512",
+  "http://www.w3.org/2000/09/xmldsig#dsa-sha1",
+  "http://www.w3.org/2009/xmldsig11#dsa-sha256",
+  NULL,
+};
+
+
+// Enable each href this xmlsec build knows. 0 on success.
+static int enable_transforms(xmlSecDSigCtx* ctx, const char** hrefs, int reference) {
+  for (int i = 0; hrefs[i] != NULL; i++) {
+    xmlSecTransformId id = xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (const xmlChar*)hrefs[i], xmlSecTransformUsageAny);
+    if (id == xmlSecTransformIdUnknown) {
+      continue;
+    }
+    int res = reference ? xmlSecDSigCtxEnableReferenceTransform(ctx, id)
+                        : xmlSecDSigCtxEnableSignatureTransform(ctx, id);
+    if (res < 0) {
+      return -1;
+    }
+  }
+  return 0;
+}
+
+
 // Verify sig with this key alone. 0 valid, 1 invalid, -1 error.
 static int verify_sig_with_key(xmlSecKey* key, xmlNode* sig) {
   xmlSecDSigCtx* ctx = xmlSecDSigCtxCreate(NULL);
@@ -227,6 +288,20 @@ static int verify_sig_with_key(xmlSecKey* key, xmlNode* sig) {
     saml_log("create signature context failed");
     return -1;
   }
+
+  // backs up signed_info_plain
+  if (enable_transforms(ctx, C14N_HREFS, 1) < 0 ||
+      enable_transforms(ctx, TRANSFORM_HREFS, 1) < 0 ||
+      enable_transforms(ctx, DIGEST_HREFS, 1) < 0 ||
+      enable_transforms(ctx, C14N_HREFS, 0) < 0 ||
+      enable_transforms(ctx, SIGNATURE_HREFS, 0) < 0) {
+    xmlSecDSigCtxDestroy(ctx);
+    saml_log("enable transforms failed");
+    return -1;
+  }
+
+  // SAML uses no Manifest, and its References would run transforms too
+  ctx->flags |= XMLSEC_DSIG_FLAGS_IGNORE_MANIFESTS;
 
   //ctx->enabledReferenceUris = xmlSecTransformUriTypeNone & xmlSecTransformUriTypeEmpty & xmlSecTransformUriTypeSameDocument;
   ctx->enabledReferenceUris = 0x0003;
@@ -239,6 +314,91 @@ static int verify_sig_with_key(xmlSecKey* key, xmlNode* sig) {
   int status = res < 0 ? -1 : (ctx->status == xmlSecDSigStatusSucceeded ? 0 : 1);
   xmlSecDSigCtxDestroy(ctx);
   return status;
+}
+
+
+static int is_dsig_el(xmlNode* node, const xmlChar* name) {
+  return node->type == XML_ELEMENT_NODE &&
+         xmlStrEqual(node->name, name) == 1 &&
+         node->ns != NULL &&
+         xmlStrEqual(node->ns->href, xmlSecDSigNs) == 1;
+}
+
+
+static int algorithm_in(xmlNode* node, const char** hrefs, const char** more) {
+  xmlChar* href = xmlGetProp(node, xmlSecAttrAlgorithm);
+  int found = 0;
+  for (int i = 0; href != NULL && !found && hrefs[i] != NULL; i++) {
+    found = xmlStrEqual(href, (const xmlChar*)hrefs[i]);
+  }
+  for (int i = 0; href != NULL && !found && more != NULL && more[i] != NULL; i++) {
+    found = xmlStrEqual(href, (const xmlChar*)more[i]);
+  }
+  if (href != NULL) {
+    xmlFree(href);
+  }
+  return found;
+}
+
+
+static xmlChar* fragment_id(xmlChar* fragment);
+
+// Empty, an ID, or the XPointer spelling of either. xmlsec pastes a bare ID
+// into xpointer(id('...')) unescaped, so the ID must be an NCName (xs:ID is).
+static int uri_plain(xmlNode* ref) {
+  xmlChar* uri = xmlGetProp(ref, (const xmlChar*)"URI");
+  if (uri == NULL) {
+    return 1;
+  }
+
+  int plain = 0;
+  if (uri[0] == '\0' || xmlStrEqual(uri, (const xmlChar*)"#xpointer(/)") == 1) {
+    plain = 1;
+  } else if (uri[0] == '#') {
+    xmlChar* id = fragment_id(uri + 1);
+    plain = id != NULL && xmlValidateNCName(id, 0) == 0;
+  }
+  xmlFree(uri);
+  return plain;
+}
+
+
+// Whether SignedInfo uses only the algorithms above and plain Reference URIs.
+static int signed_info_plain(xmlNode* sig) {
+  xmlNode* info = xmlSecFindNode(sig, xmlSecNodeSignedInfo, xmlSecDSigNs);
+  if (info == NULL) {
+    return 0;
+  }
+
+  for (xmlNode* el = info->children; el != NULL; el = el->next) {
+    if (is_dsig_el(el, xmlSecNodeCanonicalizationMethod)) {
+      if (!algorithm_in(el, C14N_HREFS, NULL)) {
+        return 0;
+      }
+    } else if (is_dsig_el(el, xmlSecNodeSignatureMethod)) {
+      if (!algorithm_in(el, SIGNATURE_HREFS, NULL)) {
+        return 0;
+      }
+    } else if (is_dsig_el(el, xmlSecNodeReference)) {
+      if (!uri_plain(el)) {
+        return 0;
+      }
+      for (xmlNode* child = el->children; child != NULL; child = child->next) {
+        if (is_dsig_el(child, xmlSecNodeDigestMethod) && !algorithm_in(child, DIGEST_HREFS, NULL)) {
+          return 0;
+        }
+        if (!is_dsig_el(child, xmlSecNodeTransforms)) {
+          continue;
+        }
+        for (xmlNode* t = child->children; t != NULL; t = t->next) {
+          if (is_dsig_el(t, xmlSecNodeTransform) && !algorithm_in(t, C14N_HREFS, TRANSFORM_HREFS)) {
+            return 0;
+          }
+        }
+      }
+    }
+  }
+  return 1;
 }
 
 
@@ -256,6 +416,11 @@ int saml_verify_doc(xmlSecKeysMngr* mngr, xmlDoc* doc, saml_doc_opts_t* opts) {
 
   xmlNode* sig = xmlSecFindNode(root, xmlSecNodeSignature, xmlSecDSigNs);
   if (sig == NULL) {
+    return 1;
+  }
+
+  if (!signed_info_plain(sig)) {
+    saml_log("signature uses an algorithm or reference SAML does not");
     return 1;
   }
 

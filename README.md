@@ -90,6 +90,18 @@ is shared or reused passes a copy (`core.table.deepcopy(conf)` in APISIX).
 | `replay_dict`      | string       | None      | Name of an `lua_shared_dict` in which to remember the assertions this instance has already accepted, so it accepts none of them twice. Unset leaves them untracked. See [Remembering assertions](#remembering-assertions) for what the zone has to hold and how far the guarantee reaches.       |
 | `replay_ttl`      | number       | `600`      | Seconds to remember an assertion when nothing bounds its acceptance: no `NotOnOrAfter` on its `Conditions` and none on a satisfiable subject confirmation. A bounded one is remembered until acceptance ends, plus `clock_skew`, capped at a day or at `replay_ttl` where that is longer.       |
 
+#### Signature algorithms
+
+A signed message (HTTP-POST) is accepted only with the algorithms SAML signatures use:
+
+* canonicalization: exclusive and inclusive C14N 1.0, and C14N 1.1, each with or without comments
+* `Reference` transforms: enveloped signature and the canonicalizations above
+* digests: SHA-1, SHA-224, SHA-256, SHA-384, SHA-512
+* signatures: RSA and ECDSA with any of those digests, DSA with SHA-1 or SHA-256
+
+A `Reference` URI has to be empty, `#` followed by an ID, `#xpointer(/)` or `#xpointer(id('...'))`.
+Anything else, XPath and XSLT transforms included, is refused before it is evaluated.
+
 #### Binding a response to the request
 
 An ID is minted for every `AuthnRequest` this SP sends and kept on the session as

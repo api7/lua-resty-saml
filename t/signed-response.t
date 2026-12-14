@@ -192,6 +192,39 @@ HKRpWAf2zbYBp2PwF2Wc3MI=
             return key
         end
 
+        function nested_xpath(depth)
+            local expr = "true()"
+            for _ = 1, depth do
+                expr = "count(//node()[" .. expr .. "])&gt;0"
+            end
+            return expr
+        end
+
+        -- an unsigned Response whose only Reference has this URI and these
+        -- transforms, and how long it took to refuse
+        function timed_identity(uri, transforms)
+            local xml = '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ' ..
+                'xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ' ..
+                'xmlns:ds="http://www.w3.org/2000/09/xmldsig#" ' ..
+                'ID="resp-1" Version="2.0" IssueInstant="2026-07-21T00:00:00Z">' ..
+                '<saml:Issuer>https://idp.example.com</saml:Issuer><ds:Signature><ds:SignedInfo>' ..
+                '<ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>' ..
+                '<ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>' ..
+                '<ds:Reference URI="' .. uri .. '">' .. transforms ..
+                '<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>' ..
+                '<ds:DigestValue>AAAA</ds:DigestValue></ds:Reference></ds:SignedInfo>' ..
+                '<ds:SignatureValue>AAAA</ds:SignatureValue></ds:Signature>' ..
+                '<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>' ..
+                '</samlp:Status></samlp:Response>'
+
+            local _, mngr = saml_ctx()
+            ngx.update_time()
+            local start = ngx.now()
+            local result = identity(mngr, xml)
+            ngx.update_time()
+            return result .. ", under a second: " .. tostring(ngx.now() - start < 1)
+        end
+
         -- The identity read back is only ever the genuinely signed subject or
         -- nil; a forged admin identity must never surface.
         function identity(mngr, xml)
@@ -775,3 +808,83 @@ err: signature does not match
     }
 --- response_body
 name_id: signed@example.com
+
+
+
+=== TEST 29: inclusive C14N with SHA-512 still verifies
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, mngr = saml_ctx()
+            ngx.say(identity(mngr, fixture("inclusive-c14n-sha512.xml")))
+        }
+    }
+--- response_body
+name_id: signed@example.com
+
+
+
+=== TEST 30: a Reference with an XPath transform is refused
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, mngr = saml_ctx()
+            ngx.say(identity(mngr, fixture("xpath-transform.xml")))
+        }
+    }
+--- response_body
+err: signature does not match
+
+
+
+=== TEST 31: a Reference with an XSLT transform is refused
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, mngr = saml_ctx()
+            ngx.say(identity(mngr, fixture("xslt-transform.xml")))
+        }
+    }
+--- response_body
+err: signature does not match
+
+
+
+=== TEST 32: a Reference URI with an XPointer expression other than id() is refused
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, mngr = saml_ctx()
+            ngx.say(identity(mngr, fixture("xpointer-expression.xml")))
+        }
+    }
+--- response_body
+err: signature does not match
+
+
+
+=== TEST 33: a Reference URI whose ID is not an NCName is refused
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, mngr = saml_ctx()
+            ngx.say(identity(mngr, fixture("barename-expression.xml")))
+        }
+    }
+--- response_body
+err: signature does not match
+
+
+
+=== TEST 34: a nested XPath transform in an unsigned message is refused without being run
+--- timeout: 120
+--- config
+    location /t {
+        content_by_lua_block {
+            ngx.say(timed_identity("", '<ds:Transforms>' ..
+                '<ds:Transform Algorithm="http://www.w3.org/TR/1999/REC-xpath-19991116">' ..
+                '<ds:XPath>' .. nested_xpath(5) .. '</ds:XPath></ds:Transform></ds:Transforms>'))
+        }
+    }
+--- response_body
+err: signature does not match, under a second: true

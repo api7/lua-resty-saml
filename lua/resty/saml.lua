@@ -871,7 +871,7 @@ local function logout_callback(self, opts)
         return ngx.exit(405)
     end
 
-    if not doc then
+    if not doc or err then
         ngx.log(ngx.WARN, err)
         ngx.exit(ngx.HTTP_BAD_REQUEST)
     end

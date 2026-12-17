@@ -533,3 +533,30 @@ invalid signature algorithm
 400 nil
 --- error_log
 no Signature
+
+
+
+=== TEST 16: verify_binary refuses a digest transform
+--- config
+    location /t {
+        content_by_lua_block {
+            local data = "SAMLResponse=x&RelayState=y&SigAlg=z"
+            local cert = assert(saml.key_read_memory(CERT_PEM, saml.KeyDataFormatCertPem))
+
+            local rsa = saml.find_transform_by_href(RSA_SHA256)
+            local key = assert(saml.key_read_memory(KEY_PEM, saml.KeyDataFormatPem))
+            local sig = assert(saml.sign_binary(key, rsa, data))
+            ngx.say(saml.verify_binary(cert, rsa, data, sig))
+
+            -- the exported lookup still finds digests, so the guard must be in verify
+            local sha256 = saml.find_transform_by_href(SHA256)
+            local digest = require("resty.sha256"):new()
+            digest:update(data)
+            ngx.say(saml.verify_binary(cert, sha256, data, digest:final()))
+        }
+    }
+--- response_body
+truenil
+nilsaml verify failed
+--- error_log
+transform is not a signature method

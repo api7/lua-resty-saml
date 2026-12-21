@@ -128,6 +128,7 @@ int saml_verify_doc(xmlSecKeysMngr* mngr, xmlDoc* doc, saml_doc_opts_t* opts);
 saml_binding_status_t saml_binding_redirect_create(xmlSecKey* key, char* saml_type, char* content, char* sig_alg, char* relay_state, str_t* query);
 saml_binding_status_t saml_binding_redirect_parse(char* content, char* sig_alg, xmlDoc** doc);
 saml_binding_status_t saml_binding_redirect_verify(xmlSecKey* cert, char* saml_type, char* content, char* sig_alg, char* relay_state, char* signature);
+saml_binding_status_t saml_binding_redirect_verify_query(xmlSecKey* cert, char* sig_alg, char* query, size_t query_len, char* signature);
 saml_binding_status_t saml_binding_post_create(xmlSecKey* key, char* saml_type, char* content, char* sig_alg, char* relay_state, char* destination, str_t* html);
 saml_binding_status_t saml_binding_post_parse(char* content, xmlDoc** doc);
 saml_binding_status_t saml_binding_post_verify(xmlSecKeysMngr* mngr, xmlDoc* doc);

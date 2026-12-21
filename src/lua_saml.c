@@ -1194,37 +1194,35 @@ static int binding_redirect_create(lua_State* L) {
 
 
 static int binding_redirect_parse(lua_State* L) {
-  lua_settop(L, 3);
+  lua_settop(L, 4);
 
   char* saml_type = (char*)luaL_checklstring(L, 1, NULL);
 
   luaL_checktype(L, 2, LUA_TTABLE);
   luaL_checktype(L, 3, LUA_TFUNCTION);
 
+  // the signed part of the query as received, verified in place of a rebuilt one
+  size_t signed_len = 0;
+  char* signed_query = (char*)luaL_optlstring(L, 4, NULL, &signed_len);
+
   lua_getfield(L, 2, saml_type);
-  char* content = (char*)luaL_checkstring(L, 4);
+  char* content = (char*)luaL_checkstring(L, 5);
 
   lua_getfield(L, 2, "SigAlg");
-  char* sig_alg = (char*)lua_tostring(L, 5);
+  char* sig_alg = (char*)lua_tostring(L, 6);
 
   lua_getfield(L, 2, "Signature");
-  char* signature = (char*)lua_tostring(L, 6);
+  char* signature = (char*)lua_tostring(L, 7);
 
   lua_getfield(L, 2, "RelayState");
   char* relay_state = NULL;
-  if (!lua_isnil(L, 6)) {
-    relay_state = (char*)lua_tostring(L, 7);
+  if (!lua_isnil(L, 8)) {
+    relay_state = (char*)lua_tostring(L, 8);
   }
-
-  // leave only the cert_from_doc function on the stack
-  lua_pop(L, 4);
-  lua_remove(L, 1);
-  lua_remove(L, 1);
 
   xmlDoc* doc = NULL;
   int res = saml_binding_redirect_parse(content, sig_alg, &doc);
   if (res != SAML_OK) {
-    lua_pop(L, 1);
     if (doc != NULL) {
       doc_new(L, doc);
     } else {
@@ -1235,19 +1233,23 @@ static int binding_redirect_parse(lua_State* L) {
   }
 
   doc_new(L, doc);
-  // copy the doc userdata and put it on the bottom of the stack so it remains after lua_call
-  lua_pushvalue(L, 2);
-  lua_insert(L, 1);
+  lua_pushvalue(L, 3);
+  lua_pushvalue(L, 9);
   lua_call(L, 1, 1);
-  if (lua_isnil(L, 2)) {
+  if (lua_isnil(L, 10)) {
     lua_pop(L, 1);
     lua_pushstring(L, "no cert");
     return 2;
   }
-  xmlSecKey* cert = key_check(L, 2);
+  xmlSecKey* cert = key_check(L, 10);
+
+  if (signed_query != NULL) {
+    res = saml_binding_redirect_verify_query(cert, sig_alg, signed_query, signed_len, signature);
+  } else {
+    res = saml_binding_redirect_verify(cert, saml_type, content, sig_alg, relay_state, signature);
+  }
   lua_pop(L, 1);
 
-  res = saml_binding_redirect_verify(cert, saml_type, content, sig_alg, relay_state, signature);
   if (res != SAML_OK) {
     lua_pushstring(L, saml_binding_error_msg(res));
   } else {

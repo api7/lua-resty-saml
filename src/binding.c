@@ -62,6 +62,11 @@ static int doc_has_dtd(xmlDoc* doc) {
   return doc->intSubset != NULL || doc->extSubset != NULL;
 }
 
+// Only signature methods. A digest takes no key, so anyone can compute it.
+static xmlSecTransformId find_sig_alg(char* sig_alg) {
+  return xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (xmlChar*)sig_alg, xmlSecTransformUsageSignatureMethod);
+}
+
 static void redirect_concat_args(char* saml_type, char* content, char* sig_alg, char* relay_state, str_t* query) {
   char* content_uri = saml_uri_encode(content);
   char* sig_alg_uri = saml_uri_encode(sig_alg);
@@ -84,7 +89,7 @@ static void redirect_concat_args(char* saml_type, char* content, char* sig_alg, 
 }
 
 saml_binding_status_t saml_binding_redirect_create(xmlSecKey* key, char* saml_type, char* content, char* sig_alg, char* relay_state, str_t* query) {
-  xmlSecTransformId transform_id = xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (xmlChar*)sig_alg, xmlSecTransformUriTypeAny);
+  xmlSecTransformId transform_id = find_sig_alg(sig_alg);
   if (transform_id == NULL) {
     return SAML_INVALID_SIG_ALG;
   }
@@ -139,7 +144,7 @@ saml_binding_status_t saml_binding_redirect_parse(char* content, char* sig_alg, 
     return SAML_NO_SIG_ALG;
   }
 
-  xmlSecTransformId transform_id = xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (xmlChar*)sig_alg, xmlSecTransformUriTypeAny);
+  xmlSecTransformId transform_id = find_sig_alg(sig_alg);
   if (transform_id == NULL) {
     return SAML_INVALID_SIG_ALG;
   }
@@ -200,31 +205,29 @@ saml_binding_status_t saml_binding_redirect_parse(char* content, char* sig_alg, 
   return SAML_OK;
 }
 
-saml_binding_status_t saml_binding_redirect_verify(xmlSecKey* cert, char* saml_type, char* content, char* sig_alg, char* relay_state, char* signature) {
-  if (content == NULL) {
-    return SAML_NO_CONTENT;
-  } else if (sig_alg == NULL) {
+saml_binding_status_t saml_binding_redirect_verify_query(xmlSecKey* cert, char* sig_alg, char* query, size_t query_len, char* signature) {
+  if (sig_alg == NULL) {
     return SAML_NO_SIG_ALG;
   } else if (signature == NULL) {
     return SAML_NO_SIGNATURE;
   }
 
-  xmlSecTransformId transform_id = xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (xmlChar*)sig_alg, xmlSecTransformUriTypeAny);
+  xmlSecTransformId transform_id = find_sig_alg(sig_alg);
   if (transform_id == NULL) {
     return SAML_INVALID_SIG_ALG;
   }
 
-  byte* sig;
+  byte* sig = NULL;
   int sig_len;
   if (saml_base64_decode(signature, strlen(signature), &sig, &sig_len) < 0) {
+    if (sig != NULL) {
+      free(sig);
+    }
     return SAML_BASE64;
   }
 
-  str_t query;
-  redirect_concat_args(saml_type, content, sig_alg, relay_state, &query);
-
-  int res = saml_verify_binary(cert, transform_id, (unsigned char*)query.data, query.len, sig, sig_len);
-  str_free(&query);
+  int res = saml_verify_binary(cert, transform_id, (unsigned char*)query, query_len, sig, sig_len);
+  free(sig);
   if (res < 0) {
     return SAML_XMLSEC_ERROR;
   } else if (res == 0) {
@@ -234,8 +237,24 @@ saml_binding_status_t saml_binding_redirect_verify(xmlSecKey* cert, char* saml_t
   }
 }
 
+saml_binding_status_t saml_binding_redirect_verify(xmlSecKey* cert, char* saml_type, char* content, char* sig_alg, char* relay_state, char* signature) {
+  if (content == NULL) {
+    return SAML_NO_CONTENT;
+  } else if (sig_alg == NULL) {
+    return SAML_NO_SIG_ALG;
+  } else if (signature == NULL) {
+    return SAML_NO_SIGNATURE;
+  }
+
+  str_t query;
+  redirect_concat_args(saml_type, content, sig_alg, relay_state, &query);
+  saml_binding_status_t res = saml_binding_redirect_verify_query(cert, sig_alg, query.data, query.len, signature);
+  str_free(&query);
+  return res;
+}
+
 saml_binding_status_t saml_binding_post_create(xmlSecKey* key, char* saml_type, char* content, char* sig_alg, char* relay_state, char* destination, str_t* html) {
-  xmlSecTransformId transform_id = xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (xmlChar*)sig_alg, xmlSecTransformUriTypeAny);
+  xmlSecTransformId transform_id = find_sig_alg(sig_alg);
   if (transform_id == NULL) {
     return SAML_INVALID_SIG_ALG;
   }

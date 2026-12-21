@@ -18,13 +18,43 @@ local function create_redirect(key, params)
     return saml.binding_redirect_create(key, saml_type, params[saml_type], params.SigAlg, params.RelayState)
 end
 
+-- The signature covers the values as the IdP encoded them (Bindings 3.4.4.1),
+-- so the signed part is cut from the query as received, never re-encoded.
+local function signed_query(saml_type)
+    local raw = {}
+    for pair in string.gmatch(ngx.var.args or "", "[^&]+") do
+        local key, value = pair:match("^([^=]*)=?(.*)$")
+        key = ngx.unescape_uri(key)
+        if key == saml_type or key == "RelayState" or key == "SigAlg" then
+            if raw[key] then
+                return nil, "duplicate " .. key
+            end
+            raw[key] = value
+        end
+    end
+    if not raw[saml_type] or not raw.SigAlg then
+        return nil
+    end
+
+    local signed = saml_type .. "=" .. raw[saml_type]
+    if raw.RelayState then
+        signed = signed .. "&RelayState=" .. raw.RelayState
+    end
+    return signed .. "&SigAlg=" .. raw.SigAlg
+end
+
 local function parse_redirect(saml_type, cert_from_doc)
     if ngx.req.get_method() ~= "GET" then return nil, nil, "method not allowed" end
     local args = ngx.req.get_uri_args()
     if args[saml_type] == nil then
         return nil
     end
-    local doc, err = saml.binding_redirect_parse(saml_type, args, cert_from_doc)
+    local signed, err = signed_query(saml_type)
+    if err then
+        return nil, args, err
+    end
+    local doc
+    doc, err = saml.binding_redirect_parse(saml_type, args, cert_from_doc, signed)
     return doc, args, err
 end
 

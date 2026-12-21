@@ -201,6 +201,30 @@ GnHKA3uj9HpsS6fAxHNPPvWxRjO67Xj8Yw==
             return signed .. "&Signature=" .. saml.uri_encode(saml.base64_encode(digest:final()))
         end
 
+        function drop_signature(query)
+            return (query:gsub("&Signature=.*\$", ""))
+        end
+
+        -- lowercase percent-escapes, as ADFS sends them; resign or not
+        local function lowercase(query, resign)
+            local signed, sig = query:match("^(.-)&Signature=(.*)")
+            signed = signed:gsub("%%%x%x", string.lower)
+            if resign then
+                local key = assert(saml.key_read_memory(KEY_PEM, saml.KeyDataFormatPem))
+                local rsa = saml.find_transform_by_href(RSA_SHA256)
+                sig = saml.uri_encode(saml.base64_encode(assert(saml.sign_binary(key, rsa, signed))))
+            end
+            return signed .. "&Signature=" .. sig
+        end
+
+        function lowercase_signed(query)
+            return lowercase(query, true)
+        end
+
+        function lowercase_after_signing(query)
+            return lowercase(query, false)
+        end
+
         local function first_cookie(res)
             local cookie = res.headers["Set-Cookie"]
             if type(cookie) == "table" then cookie = cookie[1] end
@@ -208,7 +232,7 @@ GnHKA3uj9HpsS6fAxHNPPvWxRjO67Xj8Yw==
         end
 
         -- like login_with, but hands the response back by GET
-        function redirect_login_with(name, xml, sig_alg)
+        function redirect_login_with(name, xml, sig_alg, rewrite)
             local httpc = require("resty.http").new()
             local base = "http://127.0.0.1:1984"
             local headers = { ["X-Test-SP"] = name }
@@ -219,14 +243,17 @@ GnHKA3uj9HpsS6fAxHNPPvWxRjO67Xj8Yw==
             local state = ngx.unescape_uri(res.headers["Location"]:match("RelayState=([^&]+)"))
 
             headers["Cookie"] = cookie
-            res, err = httpc:request_uri(base .. "/acs?" ..
-                redirect_query("SAMLResponse", xml, state, sig_alg), { headers = headers })
+            local query = redirect_query("SAMLResponse", xml, state, sig_alg)
+            if rewrite then
+                query = rewrite(query)
+            end
+            res, err = httpc:request_uri(base .. "/acs?" .. query, { headers = headers })
             if not res then return "callback request: " .. err end
             return res.status .. " " .. tostring(res.headers["Location"])
         end
 
         -- log in for real, then send a LogoutRequest by GET with that session
-        function logout_with(sig_alg, drop_signature)
+        function logout_with(sig_alg, rewrite)
             local httpc = require("resty.http").new()
             local base = "http://127.0.0.1:1984"
 
@@ -253,8 +280,8 @@ GnHKA3uj9HpsS6fAxHNPPvWxRjO67Xj8Yw==
                 'IssueInstant="2026-07-21T00:00:00Z"><saml:Issuer>%s</saml:Issuer>' ..
                 '<saml:NameID>signed\@example.com</saml:NameID></samlp:LogoutRequest>', IDP),
                 "", sig_alg)
-            if drop_signature then
-                query = query:gsub("&Signature=.*\$", "")
+            if rewrite then
+                query = rewrite(query)
             end
 
             res, err = httpc:request_uri(base .. "/sls?" .. query, { headers = { ["Cookie"] = cookie } })
@@ -526,7 +553,7 @@ invalid signature algorithm
 --- config
     location /t {
         content_by_lua_block {
-            ngx.say(logout_with(RSA_SHA256, true))
+            ngx.say(logout_with(RSA_SHA256, drop_signature))
         }
     }
 --- response_body
@@ -560,3 +587,42 @@ truenil
 nilsaml verify failed
 --- error_log
 transform is not a signature method
+
+
+
+=== TEST 17: a LogoutRequest signed over lowercase escapes is accepted
+--- config
+    location /t {
+        content_by_lua_block {
+            ngx.say(logout_with(RSA_SHA256, lowercase_signed))
+        }
+    }
+--- response_body
+302 http://127.0.0.1:1984/idp
+
+
+
+=== TEST 18: a response signed over lowercase escapes is accepted on login
+--- config
+    location /t {
+        content_by_lua_block {
+            ngx.say(redirect_login_with("none", response(IDP,
+                assertion(IDP, "a1", "signed@example.com")), RSA_SHA256, lowercase_signed))
+        }
+    }
+--- response_body
+302 /
+
+
+
+=== TEST 19: a query re-encoded after signing is refused
+--- config
+    location /t {
+        content_by_lua_block {
+            ngx.say(logout_with(RSA_SHA256, lowercase_after_signing))
+        }
+    }
+--- response_body
+400 nil
+--- error_log
+signature does not match

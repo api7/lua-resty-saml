@@ -202,7 +202,7 @@ HKRpWAf2zbYBp2PwF2Wc3MI=
 
         -- an unsigned Response whose only Reference has this URI and these
         -- transforms, and how long it took to refuse
-        function timed_identity(uri, transforms)
+        function timed_identity(uri, transforms, pad)
             local xml = '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ' ..
                 'xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ' ..
                 'xmlns:ds="http://www.w3.org/2000/09/xmldsig#" ' ..
@@ -215,9 +215,20 @@ HKRpWAf2zbYBp2PwF2Wc3MI=
                 '<ds:DigestValue>AAAA</ds:DigestValue></ds:Reference></ds:SignedInfo>' ..
                 '<ds:SignatureValue>AAAA</ds:SignatureValue></ds:Signature>' ..
                 '<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>' ..
-                '</samlp:Status></samlp:Response>'
+                '</samlp:Status>' .. (pad or "") .. '</samlp:Response>'
 
             local _, mngr = saml_ctx()
+            return timed(mngr, xml)
+        end
+        -- an assertion of about 350 KB, for work that grows with the document
+        function big_assertion()
+            return '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ' ..
+                'ID="a1" Version="2.0" IssueInstant="2026-07-21T00:00:00Z">' ..
+                '<saml:Issuer>https://idp.example.com</saml:Issuer><saml:AttributeStatement>' ..
+                string.rep('<saml:Attribute Name="a"><saml:AttributeValue>x</saml:AttributeValue></saml:Attribute>', 4000) ..
+                '</saml:AttributeStatement></saml:Assertion>'
+        end
+        function timed(mngr, xml)
             ngx.update_time()
             local start = ngx.now()
             local result = identity(mngr, xml)
@@ -884,6 +895,79 @@ err: signature does not match
             ngx.say(timed_identity("", '<ds:Transforms>' ..
                 '<ds:Transform Algorithm="http://www.w3.org/TR/1999/REC-xpath-19991116">' ..
                 '<ds:XPath>' .. nested_xpath(5) .. '</ds:XPath></ds:Transform></ds:Transforms>'))
+        }
+    }
+--- response_body
+err: signature does not match, under a second: true
+
+
+
+=== TEST 35: eight References of four transforms each still verify
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, mngr = saml_ctx()
+            ngx.say(identity(mngr, fixture("reference-caps.xml")))
+        }
+    }
+--- response_body
+name_id: signed@example.com
+
+
+
+=== TEST 36: a ninth Reference is refused, even signed
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, mngr = saml_ctx()
+            ngx.say(identity(mngr, fixture("too-many-references.xml")))
+        }
+    }
+--- response_body
+err: signature does not match
+
+
+
+=== TEST 37: a fifth transform in a Reference is refused, even signed
+--- config
+    location /t {
+        content_by_lua_block {
+            local _, mngr = saml_ctx()
+            ngx.say(identity(mngr, fixture("too-many-transforms.xml")))
+        }
+    }
+--- response_body
+err: signature does not match
+
+
+
+=== TEST 38: copies of a valid Reference in an unsigned message are refused without being digested
+--- timeout: 120
+--- config
+    location /t {
+        content_by_lua_block {
+            local key, mngr, transform = saml_ctx()
+            local xml = response(SUCCESS, "resp-1", sign(key, transform, big_assertion()))
+            local ref = xml:match("<Reference .-</Reference>")
+            xml = xml:gsub("<Reference .-</Reference>", function() return string.rep(ref, 2000) end, 1)
+            xml = xml:gsub("<SignatureValue>.-</SignatureValue>", "<SignatureValue>AAAA</SignatureValue>")
+            ngx.say(timed(mngr, xml))
+        }
+    }
+--- response_body
+err: signature does not match, under a second: true
+
+
+
+=== TEST 39: a long transform chain in an unsigned message is refused without being run
+--- timeout: 120
+--- config
+    location /t {
+        content_by_lua_block {
+            ngx.say(timed_identity("", '<ds:Transforms>' ..
+                '<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>' ..
+                string.rep('<ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>', 2000) ..
+                '</ds:Transforms>', big_assertion()))
         }
     }
 --- response_body

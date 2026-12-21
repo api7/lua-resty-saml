@@ -363,13 +363,20 @@ static int uri_plain(xmlNode* ref) {
 }
 
 
-// Whether SignedInfo uses only the algorithms above and plain Reference URIs.
+// xmlsec runs every Reference and transform before it checks the
+// signature, so cap how many an unsigned message can ask for.
+#define MAX_REFERENCES 8
+#define MAX_TRANSFORMS 4
+
+// Whether SignedInfo uses only the algorithms above, plain Reference URIs,
+// and no more References or transforms than the caps above.
 static int signed_info_plain(xmlNode* sig) {
   xmlNode* info = xmlSecFindNode(sig, xmlSecNodeSignedInfo, xmlSecDSigNs);
   if (info == NULL) {
     return 0;
   }
 
+  int refs = 0;
   for (xmlNode* el = info->children; el != NULL; el = el->next) {
     if (is_dsig_el(el, xmlSecNodeCanonicalizationMethod)) {
       if (!algorithm_in(el, C14N_HREFS, NULL)) {
@@ -380,9 +387,10 @@ static int signed_info_plain(xmlNode* sig) {
         return 0;
       }
     } else if (is_dsig_el(el, xmlSecNodeReference)) {
-      if (!uri_plain(el)) {
+      if (++refs > MAX_REFERENCES || !uri_plain(el)) {
         return 0;
       }
+      int transforms = 0;
       for (xmlNode* child = el->children; child != NULL; child = child->next) {
         if (is_dsig_el(child, xmlSecNodeDigestMethod) && !algorithm_in(child, DIGEST_HREFS, NULL)) {
           return 0;
@@ -391,7 +399,8 @@ static int signed_info_plain(xmlNode* sig) {
           continue;
         }
         for (xmlNode* t = child->children; t != NULL; t = t->next) {
-          if (is_dsig_el(t, xmlSecNodeTransform) && !algorithm_in(t, C14N_HREFS, TRANSFORM_HREFS)) {
+          if (is_dsig_el(t, xmlSecNodeTransform) &&
+              (++transforms > MAX_TRANSFORMS || !algorithm_in(t, C14N_HREFS, TRANSFORM_HREFS))) {
             return 0;
           }
         }

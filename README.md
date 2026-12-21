@@ -100,6 +100,7 @@ A signed message (HTTP-POST) is accepted only with the algorithms SAML signature
 * signatures: RSA and ECDSA with any of those digests, DSA with SHA-1 or SHA-256
 
 A `Reference` URI has to be empty, `#` followed by an ID, `#xpointer(/)` or `#xpointer(id('...'))`.
+A signature carries at most 8 `Reference`s, each with at most 4 transforms.
 Anything else, XPath and XSLT transforms included, is refused before it is evaluated.
 
 #### Binding a response to the request

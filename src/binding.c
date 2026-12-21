@@ -63,8 +63,14 @@ static int doc_has_dtd(xmlDoc* doc) {
 }
 
 // Only signature methods. A digest takes no key, so anyone can compute it.
+// the same signature methods the POST binding accepts
 static xmlSecTransformId find_sig_alg(char* sig_alg) {
-  return xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (xmlChar*)sig_alg, xmlSecTransformUsageSignatureMethod);
+  for (int i = 0; sig_alg != NULL && SIGNATURE_HREFS[i] != NULL; i++) {
+    if (strcmp(sig_alg, SIGNATURE_HREFS[i]) == 0) {
+      return xmlSecTransformIdListFindByHref(xmlSecTransformIdsGet(), (xmlChar*)sig_alg, xmlSecTransformUsageSignatureMethod);
+    }
+  }
+  return NULL;
 }
 
 static void redirect_concat_args(char* saml_type, char* content, char* sig_alg, char* relay_state, str_t* query) {

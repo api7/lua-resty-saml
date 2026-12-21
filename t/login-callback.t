@@ -196,9 +196,15 @@ GnHKA3uj9HpsS6fAxHNPPvWxRjO67Xj8Yw==
                 return query
             end
             local signed = query:match("^(.-)&SigAlg=") .. "&SigAlg=" .. saml.uri_encode(sig_alg)
-            local digest = require(DIGESTS[sig_alg]):new()
-            digest:update(signed)
-            return signed .. "&Signature=" .. saml.uri_encode(saml.base64_encode(digest:final()))
+            local sig
+            if DIGESTS[sig_alg] then
+                local digest = require(DIGESTS[sig_alg]):new()
+                digest:update(signed)
+                sig = digest:final()
+            else
+                sig = assert(saml.sign_binary(key, saml.find_transform_by_href(sig_alg), signed))
+            end
+            return signed .. "&Signature=" .. saml.uri_encode(saml.base64_encode(sig))
         end
 
         function drop_signature(query)
@@ -573,18 +579,20 @@ no Signature
             local rsa = saml.find_transform_by_href(RSA_SHA256)
             local key = assert(saml.key_read_memory(KEY_PEM, saml.KeyDataFormatPem))
             local sig = assert(saml.sign_binary(key, rsa, data))
-            ngx.say(saml.verify_binary(cert, rsa, data, sig))
+            local ok, err = saml.verify_binary(cert, rsa, data, sig)
+            ngx.say(ok, " ", err)
 
             -- the exported lookup still finds digests, so the guard must be in verify
             local sha256 = saml.find_transform_by_href(SHA256)
             local digest = require("resty.sha256"):new()
             digest:update(data)
-            ngx.say(saml.verify_binary(cert, sha256, data, digest:final()))
+            ok, err = saml.verify_binary(cert, sha256, data, digest:final())
+            ngx.say(ok, " ", err)
         }
     }
 --- response_body
-truenil
-nilsaml verify failed
+true nil
+nil saml verify failed
 --- error_log
 transform is not a signature method
 
@@ -626,3 +634,22 @@ transform is not a signature method
 400 nil
 --- error_log
 signature does not match
+
+
+
+=== TEST 20: a signature method SAML does not use is refused as a SigAlg
+--- config
+    location /t {
+        content_by_lua_block {
+            local rsa_md5 = "http://www.w3.org/2001/04/xmldsig-more#rsa-md5"
+            local key = assert(saml.key_read_memory(KEY_PEM, saml.KeyDataFormatPem))
+            ngx.say(select(2, saml.binding_redirect_create(key, "SAMLRequest", "<x/>", rsa_md5, "")))
+            ngx.say(redirect_login_with("none", response(IDP,
+                assertion(IDP, "a1", "signed@example.com")), rsa_md5))
+        }
+    }
+--- response_body
+invalid signature algorithm
+400 nil
+--- error_log
+parse post from IdP: invalid signature algorithm
